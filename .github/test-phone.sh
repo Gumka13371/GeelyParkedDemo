@@ -7,10 +7,20 @@ export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDR
 sudo setfacl -m "u:$(id -un):rw" /dev/kvm
 sdkmanager --install "$image"
 echo no | avdmanager create avd --name parked --package "$image"
-emulator -avd parked -no-window -no-audio -no-snapshot -no-boot-anim \
-    -gpu swiftshader_indirect -accel on > emulator.log 2>&1 &
-trap 'adb emu kill >/dev/null 2>&1 || true' EXIT
-timeout 150 adb wait-for-device
+adb start-server
+emulator -accel-check
+emulator -avd parked -port 5554 -no-window -no-audio -no-snapshot -no-boot-anim \
+    -gpu swiftshader -accel on -camera-back none -camera-front none > emulator.log 2>&1 &
+emulator_pid=$!
+trap 'status=$?; if [[ $status != 0 ]]; then tail -60 emulator.log; fi; adb emu kill >/dev/null 2>&1 || true' EXIT
+export ANDROID_SERIAL=emulator-5554
+for attempt in {1..60}; do
+    kill -0 "$emulator_pid"
+    if adb get-state 2>/dev/null | grep -q '^device$'; then break; fi
+    sleep 2
+done
+adb devices
+adb get-state | grep -q '^device$'
 for attempt in {1..90}; do
     if [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" == 1 ]]; then break; fi
     sleep 2
