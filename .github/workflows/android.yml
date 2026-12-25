@@ -46,10 +46,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          tag="v2.1"
+          tag="v2.2"
           if gh release view "$tag" >/dev/null 2>&1; then
-            tag="v2.1-build-${GITHUB_RUN_NUMBER}"
+            tag="v2.2-build-${GITHUB_RUN_NUMBER}"
           fi
           gh release create "$tag" ParkedWeb.apk \
-            --target "$GITHUB_SHA" --title "Parked Web 2.1" \
-            --notes "Android 15+. New adaptive browser icon with a gray Geely EX5, orange globe and pointer."
+            --target "$GITHUB_SHA" --title "Parked Web 2.2" \
+            --notes "Android 15+. Tap the star to bookmark a page. Tap a bookmark to open it or hold it to remove it."

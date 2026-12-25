@@ -1,12 +1,15 @@
 package com.example.geelyparked;
 
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.Insets;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.text.InputType;
+import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
@@ -20,11 +23,17 @@ import android.webkit.WebViewClient;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.Toast;
 
+import org.json.JSONArray;
+import org.json.JSONException;
+
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.util.LinkedHashSet;
+import java.util.Set;
 
 public final class MainActivity extends Activity {
     private static final String HOME = "https://www.youtube.com/";
@@ -38,6 +47,11 @@ public final class MainActivity extends Activity {
     private Button expand;
     private Button open;
     private Button restore;
+    private Button star;
+    private HorizontalScrollView bookmarkBar;
+    private LinearLayout bookmarkList;
+    private SharedPreferences preferences;
+    private final Set<String> bookmarks = new LinkedHashSet<>();
     private boolean expanded;
     private View video;
     private WebChromeClient.CustomViewCallback videoCallback;
@@ -62,7 +76,9 @@ public final class MainActivity extends Activity {
         setContentView(root);
 
         page = new WebView(this);
+        preferences = getSharedPreferences("browser", MODE_PRIVATE);
         addToolbar();
+        addBookmarkBar();
         browser.addView(page, new LinearLayout.LayoutParams(-1, 0, 1));
         page.setBackgroundColor(Color.BLACK);
         page.getSettings().setJavaScriptEnabled(true);
@@ -75,6 +91,13 @@ public final class MainActivity extends Activity {
             @Override
             public void onPageStarted(WebView view, String url, Bitmap icon) {
                 if (!address.hasFocus()) address.setText(url);
+                updateStar(url);
+            }
+
+            @Override
+            public void doUpdateVisitedHistory(WebView view, String url, boolean isReload) {
+                if (!address.hasFocus()) address.setText(url);
+                updateStar(url);
             }
 
             @Override
@@ -131,8 +154,10 @@ public final class MainActivity extends Activity {
         address.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
         address.setImeOptions(EditorInfo.IME_ACTION_GO);
         address.setOnFocusChangeListener((view, editing) -> {
-            youtube.setVisibility(editing ? View.GONE : View.VISIBLE);
+            youtube.setVisibility(editing || toolbar.getWidth() < dp(410) ? View.GONE : View.VISIBLE);
             expand.setVisibility(editing ? View.GONE : View.VISIBLE);
+            star.setVisibility(editing ? View.GONE : View.VISIBLE);
+            updateBookmarkVisibility();
             back.setContentDescription(editing ? "Отменить ввод" : "Назад");
             if (!editing) address.setText(page.getUrl());
         });
@@ -146,6 +171,10 @@ public final class MainActivity extends Activity {
         open = button("Открыть", true);
         open.setOnClickListener(view -> openAddress());
         toolbar.addView(open);
+
+        star = button("☆", false);
+        star.setOnClickListener(view -> toggleBookmark());
+        toolbar.addView(star);
 
         expand = button("⛶", false);
         expand.setContentDescription("Развернуть страницу");
@@ -165,6 +194,99 @@ public final class MainActivity extends Activity {
             if (right - left != oldRight - oldLeft) sizeToolbar(right - left);
         });
         browser.requestFocus();
+    }
+
+    private void addBookmarkBar() {
+        bookmarkBar = new HorizontalScrollView(this);
+        bookmarkBar.setBackgroundColor(0xff101720);
+        bookmarkBar.setHorizontalScrollBarEnabled(false);
+        bookmarkList = new LinearLayout(this);
+        bookmarkList.setPadding(dp(10), 0, dp(10), dp(10));
+        bookmarkBar.addView(bookmarkList);
+        browser.addView(bookmarkBar);
+        loadBookmarks();
+    }
+
+    private void loadBookmarks() {
+        bookmarks.clear();
+        try {
+            JSONArray saved = new JSONArray(preferences.getString("bookmarks", "[]"));
+            for (int i = 0; i < saved.length(); i++) {
+                String url = saved.optString(i);
+                if (httpsUri(url) != null) bookmarks.add(url);
+            }
+        } catch (JSONException ignored) {
+            // A damaged preference should not prevent the browser from opening.
+        }
+        showBookmarks();
+    }
+
+    private void updateStar(String url) {
+        boolean saved = bookmarks.contains(url);
+        star.setText(saved ? "★" : "☆");
+        star.setTextColor(saved ? 0xffffce66 : Color.WHITE);
+        star.setContentDescription(saved ? "Удалить закладку" : "Добавить закладку");
+        star.setEnabled(httpsUri(url) != null);
+    }
+
+    private void toggleBookmark() {
+        String url = page.getUrl();
+        if (httpsUri(url) == null) return;
+        if (bookmarks.contains(url)) {
+            confirmRemoval(url);
+            return;
+        }
+        bookmarks.add(url);
+        saveBookmarks();
+        bookmarkBar.post(() -> bookmarkBar.scrollTo(bookmarkList.getWidth(), 0));
+        Toast.makeText(this, "Закладка сохранена", Toast.LENGTH_SHORT).show();
+    }
+
+    private void confirmRemoval(String url) {
+        new AlertDialog.Builder(this)
+                .setTitle("Удалить закладку?")
+                .setMessage(url)
+                .setNegativeButton("Отмена", null)
+                .setPositiveButton("Удалить", (dialog, which) -> {
+                    bookmarks.remove(url);
+                    saveBookmarks();
+                })
+                .show();
+    }
+
+    private void saveBookmarks() {
+        preferences.edit().putString("bookmarks", new JSONArray(bookmarks).toString()).apply();
+        showBookmarks();
+    }
+
+    private void showBookmarks() {
+        bookmarkList.removeAllViews();
+        for (String url : bookmarks) {
+            URI uri = URI.create(url);
+            String label = uri.getHost().replaceFirst("^www\\.", "");
+            if (uri.getPath().length() > 1) label += uri.getPath();
+            Button item = button(label, false);
+            item.setTextSize(18);
+            item.setSingleLine();
+            item.setEllipsize(TextUtils.TruncateAt.END);
+            item.setMaxWidth(dp(280));
+            item.setPadding(dp(18), 0, dp(18), 0);
+            item.setOnClickListener(view -> page.loadUrl(url));
+            item.setOnLongClickListener(view -> {
+                confirmRemoval(url);
+                return true;
+            });
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, dp(56));
+            params.setMarginEnd(dp(8));
+            bookmarkList.addView(item, params);
+        }
+        updateStar(page.getUrl());
+        updateBookmarkVisibility();
+    }
+
+    private void updateBookmarkVisibility() {
+        bookmarkBar.setVisibility(bookmarks.isEmpty() || expanded || address.hasFocus()
+                ? View.GONE : View.VISIBLE);
     }
 
     private int dp(int value) {
@@ -192,10 +314,14 @@ public final class MainActivity extends Activity {
     private void sizeToolbar(int width) {
         boolean wide = width >= dp(900);
         boolean compact = width < dp(660);
+        youtube.setVisibility(width < dp(410) || address.hasFocus() ? View.GONE : View.VISIBLE);
         int height = dp(wide ? 76 : compact ? 56 : 64);
         int gap = dp(compact ? 4 : 10);
         toolbar.setPadding(gap, gap, gap, gap);
         back.setLayoutParams(new LinearLayout.LayoutParams(height, height));
+        LinearLayout.LayoutParams starParams = new LinearLayout.LayoutParams(height, height);
+        starParams.setMarginEnd(gap);
+        star.setLayoutParams(starParams);
         expand.setLayoutParams(new LinearLayout.LayoutParams(height, height));
         youtube.setText(compact ? "▶" : "YouTube");
         youtube.setContentDescription("Открыть YouTube");
@@ -221,26 +347,36 @@ public final class MainActivity extends Activity {
     private void setExpanded(boolean value) {
         expanded = value;
         toolbar.setVisibility(value ? View.GONE : View.VISIBLE);
+        updateBookmarkVisibility();
         restore.setVisibility(value ? View.VISIBLE : View.GONE);
         showSystemBars(!value);
+    }
+
+    private URI httpsUri(String input) {
+        if (input == null) return null;
+        try {
+            URI url = new URI(input);
+            if ("https".equalsIgnoreCase(url.getScheme()) && url.getHost() != null
+                    && url.getUserInfo() == null) {
+                return url;
+            }
+        } catch (URISyntaxException ignored) {
+            return null;
+        }
+        return null;
     }
 
     private void openAddress() {
         String input = address.getText().toString().trim();
         if (!input.contains("://")) input = "https://" + input;
-        try {
-            URI url = new URI(input);
-            if ("https".equalsIgnoreCase(url.getScheme()) && url.getHost() != null
-                    && url.getUserInfo() == null) {
-                getWindow().getInsetsController().hide(WindowInsets.Type.ime());
-                page.requestFocus();
-                page.loadUrl(url.toASCIIString());
-                return;
-            }
-        } catch (URISyntaxException ignored) {
-            // Invalid input uses the same message as unsupported URLs.
+        URI url = httpsUri(input);
+        if (url == null) {
+            Toast.makeText(this, "Введите HTTPS-адрес сайта", Toast.LENGTH_SHORT).show();
+            return;
         }
-        Toast.makeText(this, "Введите HTTPS-адрес сайта", Toast.LENGTH_SHORT).show();
+        getWindow().getInsetsController().hide(WindowInsets.Type.ime());
+        page.requestFocus();
+        page.loadUrl(url.toASCIIString());
     }
 
     private void goBack() {

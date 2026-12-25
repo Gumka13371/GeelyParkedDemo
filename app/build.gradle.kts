@@ -11,7 +11,7 @@ android {
         applicationId = "com.example.geelyparked"
         minSdk = 35
         targetSdk = 35
-        versionCode = 4
-        versionName = "2.1"
+        versionCode = 5
+        versionName = "2.2"
     }
 }
