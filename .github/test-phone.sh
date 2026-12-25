@@ -43,7 +43,13 @@ launch() {
 }
 
 find_control() {
-    adb shell uiautomator dump /sdcard/window.xml >/dev/null
+    adb shell rm -f /sdcard/window.xml
+    for attempt in 1 2 3; do
+        adb shell uiautomator dump /sdcard/window.xml >/dev/null
+        if adb shell test -s /sdcard/window.xml; then break; fi
+        sleep 1
+    done
+    adb shell test -s /sdcard/window.xml || return 1
     adb exec-out cat /sdcard/window.xml | python3 -c '
 import re, sys, xml.etree.ElementTree as ET
 root = ET.parse(sys.stdin)

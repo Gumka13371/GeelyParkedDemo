@@ -3,6 +3,7 @@
 
     <application
         android:appCategory="game"
+        android:enableOnBackInvokedCallback="true"
         android:icon="@mipmap/parked_web_icon"
         android:roundIcon="@mipmap/parked_web_icon"
         android:label="Parked Web"
