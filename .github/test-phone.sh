@@ -67,8 +67,8 @@ tap_control() {
     adb shell input tap "$x" "$y"
 }
 
-curl -fsSL --retry 2 -o previous.apk https://github.com/Gumka13371/GeelyParkedDemo/releases/download/v2.3/ParkedWeb.apk
-echo 'c1e0a23010f4c86ab3dbf32bda2e35f578004b1601a5f938a6c000ecd80f2d42  previous.apk' | sha256sum -c
+curl -fsSL --retry 2 -o previous.apk https://github.com/Gumka13371/GeelyParkedDemo/releases/download/v2.4/ParkedWeb.apk
+echo '876dcf1ed6e88c0b90b5af7af663258fd1d7c35f99c553b439a3cd82359e3905  previous.apk' | sha256sum -c
 adb install previous.apk
 launch
 tap_control content-desc 'Добавить закладку'
@@ -76,23 +76,33 @@ sleep 1
 find_control content-desc 'Удалить закладку'
 adb install -r ParkedWeb.apk
 launch
+adb shell wm density 160
+adb shell wm size 720x1280
+adb shell settings put system accelerometer_rotation 0
+adb shell settings put system user_rotation 1
+sleep 2
+mkdir -p previews
+find_control content-desc 'Поиск в интернете'
+adb exec-out screencap -p > previews/start.png
+tap_control content-desc 'Открыть YouTube'
+sleep 3
 find_control content-desc 'Удалить закладку'
 find_control content-desc 'Открыть YouTube'
 
 tap_control content-desc 'Вкладки' 1
 find_control text 'Вкладки'
 tap_control text '+ Новая вкладка'
-tap_control content-desc 'Отменить ввод'
 tap_control content-desc 'Вкладки' 2
+adb exec-out screencap -p > previews/tabs.png
 tap_control content-desc 'Закрыть вкладку Новая вкладка'
 adb shell input keyevent KEYCODE_BACK
 find_control content-desc 'Вкладки' 1
 find_control content-desc 'Удалить закладку'
 tap_control content-desc 'Вкладки' 1
 tap_control text '+ Новая вкладка'
-find_control content-desc 'Отменить ввод'
+tap_control content-desc 'Поиск в интернете'
 adb shell input text 'Parked%sWeb%ssmoke%stest'
-tap_control content-desc 'Поиск или переход'
+tap_control content-desc 'Найти'
 sleep 2
 adb shell uiautomator dump /sdcard/window.xml >/dev/null
 adb exec-out cat /sdcard/window.xml | python3 -c '
@@ -107,4 +117,4 @@ if url.hostname in ("www.google.com", "consent.google.com") and url.path != "/se
 if url.hostname != "www.google.com" or parse_qs(url.query).get("q") != ["Parked Web smoke test"]:
     raise SystemExit("Search query did not open: " + address.get("text", ""))
 '
-echo 'Upgrade from 2.3, bookmark retention, tab creation/closing and search passed'
+echo 'Upgrade from 2.4, bookmark retention, tab creation/closing and search passed'
