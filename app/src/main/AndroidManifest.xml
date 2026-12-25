@@ -3,6 +3,8 @@
 
     <application
         android:appCategory="game"
+        android:icon="@mipmap/parked_web_icon"
+        android:roundIcon="@mipmap/parked_web_icon"
         android:label="Parked Web"
         android:usesCleartextTraffic="false"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">

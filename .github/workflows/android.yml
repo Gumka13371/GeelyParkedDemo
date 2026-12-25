@@ -24,7 +24,7 @@ jobs:
           gradle :app:assembleDebug
           cp app/build/outputs/apk/debug/app-debug.apk ParkedWeb.apk
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose ParkedWeb.apk
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging ParkedWeb.apk | grep "^package:"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging ParkedWeb.apk | grep -E "^package:|^application:"
           sha256sum ParkedWeb.apk
       - uses: actions/upload-artifact@v4
         with:
@@ -46,10 +46,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          tag="v2.0"
+          tag="v2.1"
           if gh release view "$tag" >/dev/null 2>&1; then
-            tag="v2.0-build-${GITHUB_RUN_NUMBER}"
+            tag="v2.1-build-${GITHUB_RUN_NUMBER}"
           fi
           gh release create "$tag" ParkedWeb.apk \
-            --target "$GITHUB_SHA" --title "Parked Web 2.0" \
-            --notes "Android 15+. Large controls, expandable address bar and fullscreen viewing for parked use."
+            --target "$GITHUB_SHA" --title "Parked Web 2.1" \
+            --notes "Android 15+. New adaptive browser icon with a gray Geely EX5, orange globe and pointer."
