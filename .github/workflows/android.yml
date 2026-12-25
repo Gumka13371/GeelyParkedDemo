@@ -1,0 +1,50 @@
+name: Android
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+      - name: Build and verify APK
+        run: |
+          gradle :app:assembleDebug
+          cp app/build/outputs/apk/debug/app-debug.apk ParkedWeb.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose ParkedWeb.apk
+          sha256sum ParkedWeb.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ParkedWeb
+          path: ParkedWeb.apk
+          if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: ParkedWeb
+      - name: Publish APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release create "demo-${GITHUB_RUN_NUMBER}" ParkedWeb.apk \
+            --target "$GITHUB_SHA" --title "Parked Web #${GITHUB_RUN_NUMBER}" \
+            --notes "Android 15+. Debug build for testing on a parked vehicle."
