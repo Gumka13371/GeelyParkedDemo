@@ -70,10 +70,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          tag="v2.3"
+          tag="v2.4"
           if gh release view "$tag" >/dev/null 2>&1; then
-            tag="v2.3-build-${GITHUB_RUN_NUMBER}"
+            tag="v2.4-build-${GITHUB_RUN_NUMBER}"
           fi
           gh release create "$tag" ParkedWeb.apk \
-            --target "$GITHUB_SHA" --title "Parked Web 2.3" \
-            --notes "Android 15+. Fixes window initialization on launch. First build with a permanent signing key. Upgrading from 2.2 or earlier requires a one-time reinstall, which erases local data."
+            --target "$GITHUB_SHA" --title "Parked Web 2.4" \
+            --notes "Android 15+. Visual tab switcher, address bar search and a YouTube shortcut. Install over 2.3 to keep bookmarks."

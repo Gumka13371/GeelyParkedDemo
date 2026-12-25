@@ -42,32 +42,69 @@ launch() {
     adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' | grep -F "$package"
 }
 
-check_star() {
+find_control() {
     adb shell uiautomator dump /sdcard/window.xml >/dev/null
     adb exec-out cat /sdcard/window.xml | python3 -c '
 import re, sys, xml.etree.ElementTree as ET
 root = ET.parse(sys.stdin)
-star = root.find(".//node[@content-desc=\x27" + sys.argv[1] + "\x27]")
-if star is None or star.get("enabled") != "true":
-    raise SystemExit("Missing bookmark control: " + sys.argv[1])
-x, y, right, bottom = map(int, re.findall(r"\d+", star.get("bounds")))
+attribute, value, *expected_text = sys.argv[1:]
+control = next((node for node in root.iter("node")
+                if node.get(attribute, "").casefold() == value.casefold()
+                and node.get("enabled") == "true"), None)
+if control is None:
+    raise SystemExit("Missing control: " + value)
+if expected_text and control.get("text") != expected_text[0]:
+    raise SystemExit("Unexpected control text: " + str(control.get("text")))
+x, y, right, bottom = map(int, re.findall(r"\d+", control.get("bounds")))
 print((x+right)//2, (y+bottom)//2)
-' "$1"
+' "$@"
 }
 
-curl -fsSL --retry 2 -o previous.apk https://github.com/Gumka13371/GeelyParkedDemo/releases/download/v2.2/ParkedWeb.apk
-echo '47cc2cce70a8ee1c4ba81baf899d39246d5f11fb42105d3a3d2da5fd7ba5c70d  previous.apk' | sha256sum -c
-adb install previous.apk
-launch || echo 'Previous version did not stay open'
-adb uninstall "$package"
+tap_control() {
+    local coordinates x y
+    coordinates="$(find_control "$@")"
+    read -r x y <<< "$coordinates"
+    adb shell input tap "$x" "$y"
+}
 
-adb install ParkedWeb.apk
+curl -fsSL --retry 2 -o previous.apk https://github.com/Gumka13371/GeelyParkedDemo/releases/download/v2.3/ParkedWeb.apk
+echo 'c1e0a23010f4c86ab3dbf32bda2e35f578004b1601a5f938a6c000ecd80f2d42  previous.apk' | sha256sum -c
+adb install previous.apk
 launch
-read -r x y < <(check_star 'Добавить закладку')
-adb shell input tap "$x" "$y"
+tap_control content-desc 'Добавить закладку'
 sleep 1
-check_star 'Удалить закладку'
+find_control content-desc 'Удалить закладку'
 adb install -r ParkedWeb.apk
 launch
-check_star 'Удалить закладку'
-echo 'Launch and bookmark retention passed'
+find_control content-desc 'Удалить закладку'
+find_control content-desc 'Открыть YouTube'
+
+tap_control content-desc 'Вкладки' 1
+find_control text 'Вкладки'
+tap_control text '+ Новая вкладка'
+tap_control content-desc 'Отменить ввод'
+tap_control content-desc 'Вкладки' 2
+tap_control content-desc 'Закрыть вкладку Новая вкладка'
+adb shell input keyevent KEYCODE_BACK
+find_control content-desc 'Вкладки' 1
+find_control content-desc 'Удалить закладку'
+tap_control content-desc 'Вкладки' 1
+tap_control text '+ Новая вкладка'
+find_control content-desc 'Отменить ввод'
+adb shell input text 'Parked%sWeb%ssmoke%stest'
+tap_control content-desc 'Поиск или переход'
+sleep 2
+adb shell uiautomator dump /sdcard/window.xml >/dev/null
+adb exec-out cat /sdcard/window.xml | python3 -c '
+import sys, xml.etree.ElementTree as ET
+from urllib.parse import parse_qs, urlsplit
+address = ET.parse(sys.stdin).find(".//node[@content-desc=\x27Поиск или адрес\x27]")
+if address is None:
+    raise SystemExit("Missing address field")
+url = urlsplit(address.get("text", ""))
+if url.hostname in ("www.google.com", "consent.google.com") and url.path != "/search":
+    url = urlsplit(parse_qs(url.query).get("continue", [""])[0])
+if url.hostname != "www.google.com" or parse_qs(url.query).get("q") != ["Parked Web smoke test"]:
+    raise SystemExit("Search query did not open: " + address.get("text", ""))
+'
+echo 'Upgrade from 2.3, bookmark retention, tab creation/closing and search passed'
