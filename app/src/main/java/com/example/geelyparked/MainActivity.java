@@ -61,8 +61,6 @@ public final class MainActivity extends Activity {
         super.onCreate(state);
         root = new FrameLayout(this);
         root.setBackgroundColor(Color.BLACK);
-        getWindow().getInsetsController().setSystemBarsBehavior(
-                WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
         root.setOnApplyWindowInsetsListener((view, insets) -> {
             Insets edges = insets.getInsets(WindowInsets.Type.systemBars()
                     | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
@@ -338,10 +336,25 @@ public final class MainActivity extends Activity {
         address.setLayoutParams(new LinearLayout.LayoutParams(0, height, 1));
     }
 
+    @Override
+    public void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        WindowInsetsController controller = root.getWindowInsetsController();
+        if (controller != null) {
+            controller.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+        }
+    }
+
     private void showSystemBars(boolean show) {
-        WindowInsetsController controller = getWindow().getInsetsController();
+        WindowInsetsController controller = root.getWindowInsetsController();
+        if (controller == null) return;
         if (show) controller.show(WindowInsets.Type.systemBars());
         else controller.hide(WindowInsets.Type.systemBars());
+    }
+
+    private void hideKeyboard() {
+        WindowInsetsController controller = root.getWindowInsetsController();
+        if (controller != null) controller.hide(WindowInsets.Type.ime());
     }
 
     private void setExpanded(boolean value) {
@@ -374,7 +387,7 @@ public final class MainActivity extends Activity {
             Toast.makeText(this, "Введите HTTPS-адрес сайта", Toast.LENGTH_SHORT).show();
             return;
         }
-        getWindow().getInsetsController().hide(WindowInsets.Type.ime());
+        hideKeyboard();
         page.requestFocus();
         page.loadUrl(url.toASCIIString());
     }
@@ -385,7 +398,7 @@ public final class MainActivity extends Activity {
         } else if (expanded) {
             setExpanded(false);
         } else if (address.hasFocus()) {
-            getWindow().getInsetsController().hide(WindowInsets.Type.ime());
+            hideKeyboard();
             page.requestFocus();
         } else if (page.canGoBack()) {
             page.goBack();

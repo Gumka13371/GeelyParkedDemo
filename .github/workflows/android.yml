@@ -19,11 +19,24 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
-      - name: Build and verify APK
+      - name: Build APK
+        run: gradle :app:assembleRelease
+      - name: Sign and verify APK
+        env:
+          PARKED_WEB_KEYSTORE: ${{ secrets.PARKED_WEB_KEYSTORE }}
+          PARKED_WEB_STORE_PASS: ${{ secrets.PARKED_WEB_STORE_PASS }}
         run: |
-          gradle :app:assembleDebug
-          cp app/build/outputs/apk/debug/app-debug.apk ParkedWeb.apk
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose ParkedWeb.apk
+          set -euo pipefail
+          umask 077
+          keyfile="$(mktemp)"
+          trap 'rm -f "$keyfile"' EXIT
+          printf '%s' "$PARKED_WEB_KEYSTORE" | base64 --decode > "$keyfile"
+          signer="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          "$signer" sign --ks "$keyfile" --ks-key-alias parkedweb \
+            --ks-pass env:PARKED_WEB_STORE_PASS --out ParkedWeb.apk \
+            app/build/outputs/apk/release/app-release-unsigned.apk
+          "$signer" verify --verbose --print-certs ParkedWeb.apk | tee verification.txt
+          grep -Fx 'Signer #1 certificate SHA-256 digest: 3412326351a7207e6b709b9ba46316325f5a4eb324f46a154ff8ce5c0bdcca0b' verification.txt
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging ParkedWeb.apk | grep -E "^package:|^application:"
           sha256sum ParkedWeb.apk
       - uses: actions/upload-artifact@v4
@@ -32,8 +45,19 @@ jobs:
           path: ParkedWeb.apk
           if-no-files-found: error
 
-  release:
+  phone:
     needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: ParkedWeb
+      - name: Test launch and bookmark retention on Android 15
+        run: bash .github/test-phone.sh
+
+  release:
+    needs: phone
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -46,10 +70,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          tag="v2.2"
+          tag="v2.3"
           if gh release view "$tag" >/dev/null 2>&1; then
-            tag="v2.2-build-${GITHUB_RUN_NUMBER}"
+            tag="v2.3-build-${GITHUB_RUN_NUMBER}"
           fi
           gh release create "$tag" ParkedWeb.apk \
-            --target "$GITHUB_SHA" --title "Parked Web 2.2" \
-            --notes "Android 15+. Tap the star to bookmark a page. Tap a bookmark to open it or hold it to remove it."
+            --target "$GITHUB_SHA" --title "Parked Web 2.3" \
+            --notes "Android 15+. Fixes window initialization on launch. First build with a permanent signing key. Upgrading from 2.2 or earlier requires a one-time reinstall, which erases local data."
