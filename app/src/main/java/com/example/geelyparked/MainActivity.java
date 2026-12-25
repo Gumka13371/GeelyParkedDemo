@@ -28,6 +28,7 @@ import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
+import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
@@ -61,12 +62,16 @@ public final class MainActivity extends Activity {
     private LinearLayout toolbar;
     private FrameLayout content;
     private View startPage;
+    private LinearLayout rail;
+    private LinearLayout railItems;
+    private Button drawerButton;
+    private View drawerShade;
     private ScrollView sidebar;
     private LinearLayout sidebarItems;
+    private boolean drawerOpen;
     private ProgressBar progress;
     private Button back;
     private Button youtube;
-    private Button tabCount;
     private Button expand;
     private Button open;
     private Button restore;
@@ -82,6 +87,7 @@ public final class MainActivity extends Activity {
     private static final class Tab {
         WebView view;
         Bitmap preview;
+        Bitmap favicon;
     }
 
     @Override
@@ -110,14 +116,14 @@ public final class MainActivity extends Activity {
         addContent();
         address.setOnFocusChangeListener((view, editing) -> {
             youtube.setVisibility(editing ? View.GONE : View.VISIBLE);
-            tabCount.setVisibility(editing ? View.GONE : View.VISIBLE);
             star.setVisibility(editing ? View.GONE : View.VISIBLE);
-            updateSidebarVisibility();
+            if (editing) setDrawerOpen(false);
+            updateBookmarkVisibility();
             back.setContentDescription(editing ? "Отменить ввод" : "Назад");
             sizeToolbar(toolbar.getWidth());
             if (!editing) updateAddress(page.getUrl());
         });
-        updateTabCount();
+        updateRail();
         getOnBackInvokedDispatcher().registerOnBackInvokedCallback(0, this::goBack);
         updateAddress(null);
     }
@@ -135,7 +141,10 @@ public final class MainActivity extends Activity {
         web.setWebViewClient(new WebViewClient() {
             @Override
             public void onPageStarted(WebView view, String url, Bitmap icon) {
+                tab.preview = null;
+                tab.favicon = icon;
                 if (tab == activeTab) updateAddress(url);
+                updateRail();
             }
 
             @Override
@@ -145,7 +154,14 @@ public final class MainActivity extends Activity {
 
             @Override
             public void onPageFinished(WebView view, String url) {
-                if (sidebar.isShown()) updateSidebar();
+                updateRail();
+                if (drawerOpen && tab == activeTab) {
+                    view.post(() -> {
+                        if (!drawerOpen || tab != activeTab || isFinishing()) return;
+                        captureTab();
+                        updateSidebar();
+                    });
+                }
             }
 
             @Override
@@ -154,6 +170,12 @@ public final class MainActivity extends Activity {
             }
         });
         web.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public void onReceivedIcon(WebView view, Bitmap icon) {
+                tab.favicon = icon;
+                updateRail();
+            }
+
             @Override
             public void onProgressChanged(WebView view, int value) {
                 if (tab == activeTab && progress != null) {
@@ -237,10 +259,6 @@ public final class MainActivity extends Activity {
         expand.setOnClickListener(view -> setExpanded(true));
         toolbar.addView(expand);
 
-        tabCount = button("", false);
-        tabCount.setOnClickListener(view -> showTabs());
-        toolbar.addView(tabCount);
-
         youtube = button("", false);
         youtube.setBackground(touchBackground(0xffffe8eb));
         youtube.setTextColor(0xffb6203c);
@@ -264,30 +282,81 @@ public final class MainActivity extends Activity {
         browser.requestFocus();
     }
 
-    private void updateTabCount() {
-        tabCount.setText(Integer.toString(tabs.size()));
-        tabCount.setContentDescription("Вкладки");
-        if (sidebar.isShown()) updateSidebar();
+    private void updateRail() {
+        railItems.removeAllViews();
+        for (Tab tab : tabs) {
+            ImageButton icon = new ImageButton(this);
+            icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            icon.setPadding(dp(13), dp(13), dp(13), dp(13));
+            if (tab.favicon == null) icon.setImageResource(R.drawable.ic_tab);
+            else icon.setImageBitmap(tab.favicon);
+            icon.setBackground(touchBackground(tab == activeTab ? 0xffdfd1f6 : Color.TRANSPARENT));
+            icon.setSelected(tab == activeTab);
+            String title = tabTitle(tab);
+            icon.setTooltipText(title);
+            icon.setContentDescription("Вкладка: " + title);
+            icon.setOnClickListener(view -> selectTab(tab));
+            LinearLayout.LayoutParams slot = new LinearLayout.LayoutParams(-1, dp(46));
+            slot.bottomMargin = dp(4);
+            railItems.addView(icon, slot);
+        }
     }
 
     private void addContent() {
         LinearLayout body = new LinearLayout(this);
         browser.addView(body, new LinearLayout.LayoutParams(-1, 0, 1));
+        rail = new LinearLayout(this);
+        rail.setOrientation(LinearLayout.VERTICAL);
+        rail.setPadding(dp(4), dp(6), dp(4), dp(6));
+        rail.setBackgroundColor(0xfff0ebf8);
+        body.addView(rail, new LinearLayout.LayoutParams(dp(54), -1));
+        drawerButton = button("▥", false);
+        drawerButton.setContentDescription("Открыть панель вкладок");
+        drawerButton.setOnClickListener(view -> setDrawerOpen(!drawerOpen));
+        rail.addView(drawerButton, new LinearLayout.LayoutParams(-1, dp(46)));
+        ScrollView railScroll = new ScrollView(this);
+        railScroll.setVerticalScrollBarEnabled(false);
+        railItems = new LinearLayout(this);
+        railItems.setOrientation(LinearLayout.VERTICAL);
+        railItems.setPadding(0, dp(6), 0, 0);
+        railScroll.addView(railItems);
+        rail.addView(railScroll, new LinearLayout.LayoutParams(-1, -2, 1));
+        Button add = button("+", false);
+        add.setContentDescription("Новая вкладка");
+        add.setOnClickListener(view -> newTab(null));
+        rail.addView(add, new LinearLayout.LayoutParams(-1, dp(46)));
+
+        FrameLayout viewport = new FrameLayout(this);
+        body.addView(viewport, new LinearLayout.LayoutParams(0, -1, 1));
+        content = new FrameLayout(this);
+        content.setBackground(rounded(Color.WHITE));
+        content.setClipToOutline(true);
+        FrameLayout.LayoutParams surface = new FrameLayout.LayoutParams(-1, -1);
+        surface.setMargins(dp(8), 0, dp(8), dp(8));
+        viewport.addView(content, surface);
+        drawerShade = new View(this);
+        drawerShade.setBackgroundColor(0x30241735);
+        drawerShade.setVisibility(View.GONE);
+        drawerShade.setContentDescription("Закрыть панель");
+        drawerShade.setOnClickListener(view -> setDrawerOpen(false));
+        viewport.addView(drawerShade, new FrameLayout.LayoutParams(-1, -1));
         sidebar = new ScrollView(this);
         sidebar.setBackgroundColor(0xffeae4f6);
         sidebar.setVisibility(View.GONE);
+        sidebar.setClickable(true);
         sidebarItems = new LinearLayout(this);
         sidebarItems.setOrientation(LinearLayout.VERTICAL);
         sidebarItems.setPadding(dp(12), dp(14), dp(12), dp(14));
         sidebar.addView(sidebarItems);
-        body.addView(sidebar, new LinearLayout.LayoutParams(dp(210), -1));
-
-        content = new FrameLayout(this);
-        content.setBackground(rounded(Color.WHITE));
-        content.setClipToOutline(true);
-        LinearLayout.LayoutParams surface = new LinearLayout.LayoutParams(0, -1, 1);
-        surface.setMargins(dp(8), 0, dp(8), dp(8));
-        body.addView(content, surface);
+        viewport.addView(sidebar, new FrameLayout.LayoutParams(dp(250), -1, Gravity.START));
+        viewport.addOnLayoutChangeListener((view, left, top, right, bottom, oldLeft, oldTop,
+                                             oldRight, oldBottom) -> {
+            int width = Math.min(dp(250), right - left);
+            if (sidebar.getLayoutParams().width != width) {
+                sidebar.getLayoutParams().width = width;
+                sidebar.requestLayout();
+            }
+        });
         content.addView(page, new FrameLayout.LayoutParams(-1, -1));
         startPage = makeStartPage();
         startPage.setVisibility(View.GONE);
@@ -296,10 +365,6 @@ public final class MainActivity extends Activity {
         progress.setProgressTintList(ColorStateList.valueOf(ACCENT));
         progress.setVisibility(View.GONE);
         content.addView(progress, new FrameLayout.LayoutParams(-1, dp(4), Gravity.TOP));
-        body.addOnLayoutChangeListener((view, left, top, right, bottom, oldLeft, oldTop,
-                                         oldRight, oldBottom) -> {
-            if (right - left != oldRight - oldLeft) updateSidebarVisibility();
-        });
     }
 
     private View makeStartPage() {
@@ -374,15 +439,33 @@ public final class MainActivity extends Activity {
         return field;
     }
 
-    private void updateSidebarVisibility() {
-        if (sidebar == null) return;
-        boolean show = root.getWidth() >= dp(820) && !expanded && !address.hasFocus();
-        if (show && sidebar.getVisibility() != View.VISIBLE) {
-            sidebar.setVisibility(View.VISIBLE);
+    private void setDrawerOpen(boolean show) {
+        if (drawerOpen == show) return;
+        drawerOpen = show;
+        sidebar.animate().cancel();
+        drawerShade.animate().cancel();
+        drawerButton.setContentDescription(show ? "Свернуть панель вкладок" : "Открыть панель вкладок");
+        drawerButton.setSelected(show);
+        float offset = -sidebar.getLayoutParams().width;
+        if (show) {
+            hideKeyboard();
+            page.requestFocus();
+            captureTab();
             updateSidebar();
-            appear(sidebar, 6);
-        } else if (!show) {
-            sidebar.setVisibility(View.GONE);
+            sidebar.setTranslationX(offset);
+            drawerShade.setAlpha(0f);
+            sidebar.setVisibility(View.VISIBLE);
+            drawerShade.setVisibility(View.VISIBLE);
+            sidebar.animate().translationX(0).setDuration(220).start();
+            drawerShade.animate().alpha(1).setDuration(220).start();
+        } else {
+            sidebar.animate().translationX(offset).setDuration(180).withEndAction(() -> {
+                if (!drawerOpen) {
+                    sidebar.setVisibility(View.GONE);
+                    drawerShade.setVisibility(View.GONE);
+                }
+            }).start();
+            drawerShade.animate().alpha(0).setDuration(180).start();
         }
         updateBookmarkVisibility();
     }
@@ -391,7 +474,7 @@ public final class MainActivity extends Activity {
         sidebarItems.removeAllViews();
         sidebarButton("+ Новая вкладка", true).setOnClickListener(view -> newTab(null));
         for (Tab tab : tabs) {
-            sidebarButton(tabTitle(tab), tab == activeTab).setOnClickListener(view -> selectTab(tab));
+            addTabCard(tab);
         }
         if (!bookmarks.isEmpty()) {
             TextView label = new TextView(this);
@@ -401,7 +484,12 @@ public final class MainActivity extends Activity {
             label.setPadding(dp(12), dp(16), 0, dp(4));
             sidebarItems.addView(label);
             for (String url : bookmarks) {
-                configureBookmark(sidebarButton(bookmarkLabel(url), false), url);
+                Button item = sidebarButton(bookmarkLabel(url), false);
+                configureBookmark(item, url);
+                item.setOnClickListener(view -> {
+                    setDrawerOpen(false);
+                    page.loadUrl(url);
+                });
             }
         }
     }
@@ -434,6 +522,7 @@ public final class MainActivity extends Activity {
     }
 
     private void selectTab(Tab tab) {
+        setDrawerOpen(false);
         if (tab == activeTab) return;
         captureTab();
         pausePage();
@@ -446,7 +535,7 @@ public final class MainActivity extends Activity {
         updateAddress(page.getUrl());
         progress.setVisibility(View.GONE);
         if (!isStart(page.getUrl())) appear(page, 6);
-        if (sidebar.isShown()) updateSidebar();
+        updateRail();
     }
 
     private void newTab(String url) {
@@ -458,7 +547,6 @@ public final class MainActivity extends Activity {
         createPage(tab);
         tabs.add(tab);
         selectTab(tab);
-        updateTabCount();
         if (url != null) page.loadUrl(url);
     }
 
@@ -493,84 +581,50 @@ public final class MainActivity extends Activity {
         tabs.remove(position);
         if (tab == activeTab) selectTab(tabs.get(Math.min(position, tabs.size() - 1)));
         tab.view.destroy();
-        updateTabCount();
+        updateRail();
+        if (drawerOpen) updateSidebar();
     }
 
-    private void showTabs() {
-        captureTab();
-        ScrollView scroll = new ScrollView(this);
-        LinearLayout grid = new LinearLayout(this);
-        grid.setOrientation(LinearLayout.VERTICAL);
-        grid.setPadding(dp(12), dp(8), dp(12), dp(12));
-        grid.setBackgroundColor(PANEL);
-        scroll.addView(grid);
-        AlertDialog dialog = new AlertDialog.Builder(this)
-                .setTitle("Вкладки")
-                .setView(scroll)
-                .setNegativeButton("Назад", null)
-                .setPositiveButton("+ Новая вкладка", (window, which) -> newTab(null))
-                .create();
-        fillTabCards(grid, dialog);
-        dialog.show();
-        dialog.getWindow().setLayout(Math.min(root.getWidth() - dp(24), dp(960)), -2);
-        dialog.getWindow().setBackgroundDrawable(rounded(PANEL));
-        appear(grid, 14);
-    }
+    private void addTabCard(Tab tab) {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackground(rounded(tab == activeTab ? 0xffdfd1f6 : 0xfff5f0fa));
+        card.setClipToOutline(true);
+        LinearLayout.LayoutParams space = new LinearLayout.LayoutParams(-1, -2);
+        space.bottomMargin = dp(8);
+        sidebarItems.addView(card, space);
 
-    private void fillTabCards(LinearLayout grid, AlertDialog dialog) {
-        grid.removeAllViews();
-        int columns = root.getWidth() >= dp(720) ? 2 : 1;
-        LinearLayout row = null;
-        for (int i = 0; i < tabs.size(); i++) {
-            if (i % columns == 0) {
-                row = new LinearLayout(this);
-                grid.addView(row);
-            }
-            Tab tab = tabs.get(i);
-            LinearLayout card = new LinearLayout(this);
-            card.setOrientation(LinearLayout.VERTICAL);
-            card.setBackground(rounded(tab == activeTab ? 0xffdfd1f6 : CARD));
-            card.setClipToOutline(true);
-            LinearLayout.LayoutParams space = new LinearLayout.LayoutParams(0, -2, 1);
-            space.setMargins(dp(6), dp(6), dp(6), dp(6));
-            row.addView(card, space);
+        LinearLayout header = new LinearLayout(this);
+        card.addView(header);
+        String title = tabTitle(tab);
+        Button label = button(title, false);
+        label.setBackground(touchBackground(Color.TRANSPARENT));
+        label.setTextSize(16);
+        label.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+        label.setPadding(dp(10), 0, dp(4), 0);
+        label.setSingleLine();
+        label.setEllipsize(TextUtils.TruncateAt.END);
+        label.setOnClickListener(view -> selectTab(tab));
+        header.addView(label, new LinearLayout.LayoutParams(0, dp(48), 1));
+        Button close = button("×", false);
+        close.setContentDescription("Закрыть вкладку " + title);
+        close.setOnClickListener(view -> {
+            close.setEnabled(false);
+            label.setEnabled(false);
+            card.animate().alpha(0).translationX(-dp(16)).setDuration(150)
+                    .withEndAction(() -> {
+                        if (tabs.contains(tab)) closeTab(tab);
+                    }).start();
+        });
+        header.addView(close, new LinearLayout.LayoutParams(dp(48), dp(48)));
 
-            LinearLayout header = new LinearLayout(this);
-            header.setGravity(Gravity.CENTER_VERTICAL);
-            card.addView(header);
-            String title = tabTitle(tab);
-            Button label = button(title, false);
-            label.setBackgroundColor(Color.TRANSPARENT);
-            label.setTextSize(18);
-            label.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
-            label.setPadding(dp(14), 0, dp(8), 0);
-            label.setSingleLine();
-            label.setEllipsize(TextUtils.TruncateAt.END);
-            View.OnClickListener activate = view -> {
-                dialog.dismiss();
-                selectTab(tab);
-            };
-            label.setOnClickListener(activate);
-            header.addView(label, new LinearLayout.LayoutParams(0, dp(56), 1));
-            Button close = button("×", false);
-            close.setContentDescription("Закрыть вкладку " + title);
-            close.setOnClickListener(view -> {
-                boolean last = tabs.size() == 1;
-                closeTab(tab);
-                if (last) dialog.dismiss();
-                else fillTabCards(grid, dialog);
-            });
-            header.addView(close, new LinearLayout.LayoutParams(dp(56), dp(56)));
-
-            ImageView thumbnail = new ImageView(this);
-            thumbnail.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                    new int[]{0xfffcfbff, 0xffd5c3f6}));
-            thumbnail.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            thumbnail.setImageBitmap(tab.preview);
-            thumbnail.setContentDescription("Открыть вкладку " + title);
-            thumbnail.setOnClickListener(activate);
-            card.addView(thumbnail, new LinearLayout.LayoutParams(-1, dp(128)));
-        }
+        if (tab.preview == null) return;
+        ImageView thumbnail = new ImageView(this);
+        thumbnail.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        thumbnail.setImageBitmap(tab.preview);
+        thumbnail.setContentDescription("Миниатюра вкладки " + title);
+        thumbnail.setOnClickListener(view -> selectTab(tab));
+        card.addView(thumbnail, new LinearLayout.LayoutParams(-1, dp(110)));
     }
 
     private String tabTitle(Tab tab) {
@@ -658,7 +712,7 @@ public final class MainActivity extends Activity {
         }
         updateStar(page.getUrl());
         updateBookmarkVisibility();
-        if (sidebar != null && sidebar.isShown()) updateSidebar();
+        if (drawerOpen) updateSidebar();
     }
 
     private String bookmarkLabel(String url) {
@@ -677,7 +731,7 @@ public final class MainActivity extends Activity {
 
     private void updateBookmarkVisibility() {
         bookmarkBar.setVisibility(bookmarks.isEmpty() || expanded || address.hasFocus()
-                || (sidebar != null && sidebar.getVisibility() == View.VISIBLE)
+                || drawerOpen
                 ? View.GONE : View.VISIBLE);
     }
 
@@ -718,7 +772,7 @@ public final class MainActivity extends Activity {
         boolean editing = address.hasFocus();
         open.setVisibility(editing || width >= dp(520) ? View.VISIBLE : View.GONE);
         expand.setVisibility(!editing && width >= dp(420) ? View.VISIBLE : View.GONE);
-        for (Button button : new Button[]{star, expand, tabCount, youtube, open}) {
+        for (Button button : new Button[]{star, expand, youtube, open}) {
             LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(height, height);
             params.setMarginStart(gap);
             button.setLayoutParams(params);
@@ -751,8 +805,10 @@ public final class MainActivity extends Activity {
     private void setExpanded(boolean value) {
         expanded = value;
         toolbar.setVisibility(value ? View.GONE : View.VISIBLE);
-        updateSidebarVisibility();
-        LinearLayout.LayoutParams surface = (LinearLayout.LayoutParams) content.getLayoutParams();
+        if (value) setDrawerOpen(false);
+        rail.setVisibility(value ? View.GONE : View.VISIBLE);
+        updateBookmarkVisibility();
+        FrameLayout.LayoutParams surface = (FrameLayout.LayoutParams) content.getLayoutParams();
         int margin = value ? 0 : dp(8);
         surface.setMargins(margin, 0, margin, margin);
         content.setLayoutParams(surface);
@@ -794,6 +850,8 @@ public final class MainActivity extends Activity {
     private void goBack() {
         if (video != null) {
             exitVideo();
+        } else if (drawerOpen) {
+            setDrawerOpen(false);
         } else if (expanded) {
             setExpanded(false);
         } else if (address.hasFocus()) {
