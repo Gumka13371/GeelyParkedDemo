@@ -73,8 +73,8 @@ tap_control() {
     adb shell input tap "$x" "$y"
 }
 
-curl -fsSL --retry 2 -o previous.apk https://github.com/Gumka13371/GeelyParkedDemo/releases/download/v2.5/ParkedWeb.apk
-echo '11ef518d3c0e3c536fd12a640c54886c8ce33f394cd2d19991afb76b75e13ed7  previous.apk' | sha256sum -c
+curl -fsSL --retry 2 -o previous.apk https://github.com/Gumka13371/GeelyParkedDemo/releases/download/v2.6/ParkedWeb.apk
+echo 'f7992758fb64db34871b1fe21de514f6eeab2bb50780daa6a0b822a48eddb3ad  previous.apk' | sha256sum -c
 adb install previous.apk
 launch
 tap_control content-desc 'Открыть YouTube'
@@ -91,6 +91,7 @@ adb shell settings put system user_rotation 1
 sleep 2
 mkdir -p previews
 find_control content-desc 'Поиск в интернете'
+find_control content-desc 'Версия 2.7' '2.7'
 adb exec-out screencap -p > previews/start.png
 tap_control content-desc 'Открыть YouTube'
 sleep 3
@@ -130,4 +131,4 @@ if url.hostname in ("www.google.com", "consent.google.com") and url.path != "/se
 if url.hostname != "www.google.com" or parse_qs(url.query).get("q") != ["Parked Web smoke test"]:
     raise SystemExit("Search query did not open: " + address.get("text", ""))
 '
-echo 'Upgrade from 2.5, bookmark retention, tab rail, thumbnails and search passed'
+echo 'Upgrade from 2.6, version label, bookmark retention, tab rail, thumbnails and search passed'

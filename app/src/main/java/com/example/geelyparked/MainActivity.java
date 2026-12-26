@@ -48,11 +48,12 @@ import java.util.Set;
 public final class MainActivity extends Activity {
     private static final String HOME = "https://www.youtube.com/";
     private static final int MAX_TABS = 8;
-    private static final int INK = 0xff252139;
-    private static final int MUTED = 0xff605a73;
-    private static final int PANEL = 0xfff8f6fc;
-    private static final int CARD = 0xffeeeaf7;
-    private static final int ACCENT = 0xff6343a8;
+    private static final int INK = 0xff20252b;
+    private static final int MUTED = 0xff58616c;
+    private static final int PANEL = 0xfff4f5f6;
+    private static final int CARD = 0xffe6e9ed;
+    private static final int ACCENT = 0xff35495a;
+    private static final int SELECTED = 0xffd5e0e8;
     private final ArrayList<Tab> tabs = new ArrayList<>();
     private Tab activeTab;
     private WebView page;
@@ -290,7 +291,7 @@ public final class MainActivity extends Activity {
             icon.setPadding(dp(13), dp(13), dp(13), dp(13));
             if (tab.favicon == null) icon.setImageResource(R.drawable.ic_tab);
             else icon.setImageBitmap(tab.favicon);
-            icon.setBackground(touchBackground(tab == activeTab ? 0xffdfd1f6 : Color.TRANSPARENT));
+            icon.setBackground(touchBackground(tab == activeTab ? SELECTED : Color.TRANSPARENT));
             icon.setSelected(tab == activeTab);
             String title = tabTitle(tab);
             icon.setTooltipText(title);
@@ -308,7 +309,7 @@ public final class MainActivity extends Activity {
         rail = new LinearLayout(this);
         rail.setOrientation(LinearLayout.VERTICAL);
         rail.setPadding(dp(4), dp(6), dp(4), dp(6));
-        rail.setBackgroundColor(0xfff0ebf8);
+        rail.setBackgroundColor(CARD);
         body.addView(rail, new LinearLayout.LayoutParams(dp(54), -1));
         drawerButton = button("▥", false);
         drawerButton.setContentDescription("Открыть панель вкладок");
@@ -335,13 +336,13 @@ public final class MainActivity extends Activity {
         surface.setMargins(dp(8), 0, dp(8), dp(8));
         viewport.addView(content, surface);
         drawerShade = new View(this);
-        drawerShade.setBackgroundColor(0x30241735);
+        drawerShade.setBackgroundColor(0x3020252b);
         drawerShade.setVisibility(View.GONE);
         drawerShade.setContentDescription("Закрыть панель");
         drawerShade.setOnClickListener(view -> setDrawerOpen(false));
         viewport.addView(drawerShade, new FrameLayout.LayoutParams(-1, -1));
         sidebar = new ScrollView(this);
-        sidebar.setBackgroundColor(0xffeae4f6);
+        sidebar.setBackgroundColor(PANEL);
         sidebar.setVisibility(View.GONE);
         sidebar.setClickable(true);
         sidebarItems = new LinearLayout(this);
@@ -369,8 +370,7 @@ public final class MainActivity extends Activity {
 
     private View makeStartPage() {
         FrameLayout surface = new FrameLayout(this);
-        surface.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{0xffeee6fa, 0xfffcfbff, 0xfffcfbff, 0xffcebdf3}));
+        surface.setBackgroundColor(0xfffafbfc);
         LinearLayout center = new LinearLayout(this);
         center.setOrientation(LinearLayout.VERTICAL);
         center.setGravity(Gravity.CENTER_HORIZONTAL);
@@ -380,42 +380,48 @@ public final class MainActivity extends Activity {
         ImageView mark = new ImageView(this);
         mark.setImageResource(R.mipmap.parked_web_icon);
         mark.setContentDescription(null);
-        center.addView(mark, new LinearLayout.LayoutParams(dp(72), dp(72)));
+        center.addView(mark, new LinearLayout.LayoutParams(dp(52), dp(52)));
         TextView name = new TextView(this);
         name.setText("Parked Web");
         name.setTextColor(INK);
-        name.setTextSize(34);
+        name.setTextSize(27);
         name.setTypeface(android.graphics.Typeface.create("sans-serif-medium", 0));
         LinearLayout.LayoutParams nameSpace = new LinearLayout.LayoutParams(-2, -2);
-        nameSpace.setMargins(0, dp(4), 0, dp(18));
+        nameSpace.setMargins(0, dp(5), 0, dp(14));
         center.addView(name, nameSpace);
         surface.addOnLayoutChangeListener((view, left, top, right, bottom, oldLeft, oldTop,
                                              oldRight, oldBottom) -> {
-            int visibility = bottom - top >= dp(285) ? View.VISIBLE : View.GONE;
+            int visibility = bottom - top >= dp(245) ? View.VISIBLE : View.GONE;
             mark.setVisibility(visibility);
             name.setVisibility(visibility);
         });
 
         LinearLayout search = new LinearLayout(this);
         search.setGravity(Gravity.CENTER_VERTICAL);
-        search.setPadding(dp(6), dp(6), dp(6), dp(6));
-        search.setBackground(rounded(Color.WHITE));
-        search.setElevation(dp(4));
+        search.setPadding(dp(4), dp(4), dp(4), dp(4));
+        search.setBackground(rounded(CARD));
         center.addView(search, new LinearLayout.LayoutParams(-1, -2));
         center.addOnLayoutChangeListener((view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
             if (right - left != oldRight - oldLeft) {
                 search.setLayoutParams(new LinearLayout.LayoutParams(
-                        Math.max(0, Math.min(right - left - dp(32), dp(530))), -2));
+                        Math.max(0, Math.min(right - left - dp(32), dp(460))), -2));
             }
         });
         EditText query = searchField("Поиск в интернете");
         query.setBackgroundColor(Color.TRANSPARENT);
-        query.setTextSize(20);
-        search.addView(query, new LinearLayout.LayoutParams(0, dp(54), 1));
+        query.setTextSize(18);
+        search.addView(query, new LinearLayout.LayoutParams(0, dp(48), 1));
         Button submit = button("→", true);
         submit.setContentDescription("Найти");
         submit.setOnClickListener(view -> openAddress(query));
-        search.addView(submit, new LinearLayout.LayoutParams(dp(54), dp(54)));
+        search.addView(submit, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        TextView version = new TextView(this);
+        version.setText(BuildConfig.VERSION_NAME);
+        version.setContentDescription("Версия " + BuildConfig.VERSION_NAME);
+        version.setTextColor(MUTED);
+        version.setTextSize(13);
+        version.setPadding(0, dp(10), 0, 0);
+        center.addView(version);
         return surface;
     }
 
@@ -501,7 +507,7 @@ public final class MainActivity extends Activity {
         item.setEllipsize(TextUtils.TruncateAt.END);
         item.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
         item.setPadding(dp(12), 0, dp(12), 0);
-        item.setBackground(touchBackground(selected ? 0xffdfd1f6 : 0xfff5f0fa));
+        item.setBackground(touchBackground(selected ? SELECTED : CARD));
         LinearLayout.LayoutParams space = new LinearLayout.LayoutParams(-1, dp(54));
         space.bottomMargin = dp(6);
         sidebarItems.addView(item, space);
@@ -588,7 +594,7 @@ public final class MainActivity extends Activity {
     private void addTabCard(Tab tab) {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackground(rounded(tab == activeTab ? 0xffdfd1f6 : 0xfff5f0fa));
+        card.setBackground(rounded(tab == activeTab ? SELECTED : CARD));
         card.setClipToOutline(true);
         LinearLayout.LayoutParams space = new LinearLayout.LayoutParams(-1, -2);
         space.bottomMargin = dp(8);
@@ -742,7 +748,7 @@ public final class MainActivity extends Activity {
     private GradientDrawable rounded(int color) {
         GradientDrawable background = new GradientDrawable();
         background.setColor(color);
-        background.setCornerRadius(dp(14));
+        background.setCornerRadius(dp(8));
         return background;
     }
 
@@ -758,16 +764,16 @@ public final class MainActivity extends Activity {
     }
 
     private RippleDrawable touchBackground(int color) {
-        return new RippleDrawable(ColorStateList.valueOf(0x356b4ca8),
+        return new RippleDrawable(ColorStateList.valueOf(0x3035495a),
                 rounded(color), rounded(Color.WHITE));
     }
 
     private void sizeToolbar(int width) {
         boolean wide = width >= dp(900);
         boolean compact = width < dp(660);
-        int height = dp(wide ? 76 : compact ? 56 : 64);
-        int gap = dp(compact ? 4 : 10);
-        toolbar.setPadding(gap, gap, gap, gap);
+        int height = dp(wide ? 60 : compact ? 50 : 54);
+        int gap = dp(compact ? 4 : 8);
+        toolbar.setPadding(gap, dp(6), gap, dp(6));
         back.setLayoutParams(new LinearLayout.LayoutParams(height, height));
         boolean editing = address.hasFocus();
         open.setVisibility(editing || width >= dp(520) ? View.VISIBLE : View.GONE);
@@ -777,8 +783,10 @@ public final class MainActivity extends Activity {
             params.setMarginStart(gap);
             button.setLayoutParams(params);
         }
-        address.setTextSize(wide ? 25 : 20);
-        address.setLayoutParams(new LinearLayout.LayoutParams(0, height, 1));
+        address.setTextSize(wide ? 21 : 18);
+        LinearLayout.LayoutParams field = new LinearLayout.LayoutParams(0, dp(wide ? 50 : 46), 1);
+        field.setMarginStart(gap);
+        address.setLayoutParams(field);
     }
 
     @Override
