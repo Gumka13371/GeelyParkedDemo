@@ -16,7 +16,7 @@ emulator -accel-check
 emulator -avd parked -port 5554 -no-window -no-audio -no-snapshot -no-boot-anim \
     -gpu swiftshader -accel on -camera-back none -camera-front none > emulator.log 2>&1 &
 emulator_pid=$!
-trap 'status=$?; if [[ $status != 0 ]]; then tail -60 emulator.log; fi; adb emu kill >/dev/null 2>&1 || true' EXIT
+trap 'status=$?; if [[ $status != 0 ]]; then timeout 8 adb logcat -d -s AndroidRuntime:E || true; tail -30 emulator.log; fi; adb emu kill >/dev/null 2>&1 || true' EXIT
 export ANDROID_SERIAL=emulator-5554
 for attempt in {1..60}; do
     kill -0 "$emulator_pid"
@@ -32,6 +32,11 @@ done
 adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard
 adb shell input keyevent KEYCODE_MENU
+adb shell wm density 160
+adb shell wm size 720x1280
+adb shell settings put system accelerometer_rotation 0
+adb shell settings put system user_rotation 1
+sleep 2
 
 launch() {
     adb logcat -c
@@ -43,9 +48,10 @@ launch() {
 }
 
 find_control() {
-    adb shell rm -f /sdcard/window.xml
+    printf 'Checking %s=%s\n' "$1" "$2" >&2
     for attempt in 1 2 3; do
-        adb shell uiautomator dump /sdcard/window.xml >/dev/null
+        adb shell rm -f /sdcard/window.xml || continue
+        timeout 25 adb shell uiautomator dump /sdcard/window.xml >/dev/null || continue
         if adb shell test -s /sdcard/window.xml; then break; fi
         sleep 1
     done
@@ -84,11 +90,6 @@ sleep 1
 find_control content-desc 'Удалить закладку'
 adb install -r ParkedWeb.apk
 launch
-adb shell wm density 160
-adb shell wm size 720x1280
-adb shell settings put system accelerometer_rotation 0
-adb shell settings put system user_rotation 1
-sleep 2
 mkdir -p previews
 find_control content-desc 'Поиск в интернете'
 find_control content-desc 'Версия 2.7' '2.7'
