@@ -81,4 +81,4 @@ jobs:
           fi
           gh release create "$tag" ParkedWeb.apk \
             --target "$GITHUB_SHA" --title "Parked Web 2.7" \
-            --notes "Android 15+. Neutral colors, a more compact address bar and search field, and a visible version number on the start page. Install over 2.6 to keep bookmarks."
+            --notes "Android 15+. Graphite interface, right-aligned compact address bar, Back and Forward per tab, and one new-tab button on the sidebar. Install over 2.6 to keep bookmarks."

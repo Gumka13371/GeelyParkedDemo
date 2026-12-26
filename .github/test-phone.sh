@@ -95,15 +95,33 @@ find_control content-desc 'Версия 2.7' '2.7'
 adb exec-out screencap -p > previews/start.png
 tap_control content-desc 'Открыть YouTube'
 sleep 3
-find_control content-desc 'Удалить закладку'
+tap_control content-desc 'Действия браузера'
+find_control text 'Удалить закладку'
+adb shell input keyevent KEYCODE_BACK
 find_control content-desc 'Открыть YouTube'
+
+tap_control content-desc 'Действия браузера'
+tap_control text 'Стартовая страница'
+find_control content-desc 'Поиск в интернете'
+tap_control content-desc 'Назад'
+find_control content-desc 'Действия браузера'
+tap_control content-desc 'Вперёд'
+find_control content-desc 'Поиск в интернете'
+tap_control content-desc 'Назад'
 
 tap_control content-desc 'Новая вкладка'
 find_control content-desc 'Вкладка: Новая вкладка'
+if find_control content-desc 'Назад' >/dev/null 2>&1; then
+    echo 'A new tab inherited another tab’s history' >&2
+    exit 1
+fi
 tap_control content-desc 'Вкладка: YouTube'
-find_control content-desc 'Удалить закладку'
 tap_control content-desc 'Открыть панель вкладок'
 find_control content-desc 'Миниатюра вкладки YouTube'
+if find_control text '+ Новая вкладка' >/dev/null 2>&1; then
+    echo 'The drawer duplicates the new tab button' >&2
+    exit 1
+fi
 adb exec-out screencap -p > previews/tabs.png
 tap_control content-desc 'Закрыть вкладку Новая вкладка'
 adb shell input keyevent KEYCODE_BACK
@@ -112,7 +130,9 @@ if find_control content-desc 'Вкладка: Новая вкладка' >/dev/n
     echo 'Closed tab is still in the rail' >&2
     exit 1
 fi
-find_control content-desc 'Удалить закладку'
+tap_control content-desc 'Действия браузера'
+find_control text 'Удалить закладку'
+adb shell input keyevent KEYCODE_BACK
 tap_control content-desc 'Новая вкладка'
 tap_control content-desc 'Поиск в интернете'
 adb shell input text 'Parked%sWeb%ssmoke%stest'
@@ -131,4 +151,4 @@ if url.hostname in ("www.google.com", "consent.google.com") and url.path != "/se
 if url.hostname != "www.google.com" or parse_qs(url.query).get("q") != ["Parked Web smoke test"]:
     raise SystemExit("Search query did not open: " + address.get("text", ""))
 '
-echo 'Upgrade from 2.6, version label, bookmark retention, tab rail, thumbnails and search passed'
+echo 'Upgrade from 2.6, bookmarks, per-tab navigation, single new-tab button and search passed'

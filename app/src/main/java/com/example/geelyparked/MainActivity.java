@@ -7,6 +7,8 @@ import android.content.res.ColorStateList;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.ColorMatrix;
+import android.graphics.ColorMatrixColorFilter;
 import android.graphics.Insets;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
@@ -31,6 +33,7 @@ import android.widget.HorizontalScrollView;
 import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.PopupMenu;
 import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -48,12 +51,12 @@ import java.util.Set;
 public final class MainActivity extends Activity {
     private static final String HOME = "https://www.youtube.com/";
     private static final int MAX_TABS = 8;
-    private static final int INK = 0xff20252b;
-    private static final int MUTED = 0xff58616c;
-    private static final int PANEL = 0xfff4f5f6;
-    private static final int CARD = 0xffe6e9ed;
-    private static final int ACCENT = 0xff35495a;
-    private static final int SELECTED = 0xffd5e0e8;
+    private static final int INK = 0xfff0e7dc;
+    private static final int MUTED = 0xffc4b8af;
+    private static final int PANEL = 0xff1b2024;
+    private static final int CARD = 0xff2b3034;
+    private static final int ACCENT = 0xffd8a47f;
+    private static final int SELECTED = 0xff514033;
     private final ArrayList<Tab> tabs = new ArrayList<>();
     private Tab activeTab;
     private WebView page;
@@ -72,11 +75,12 @@ public final class MainActivity extends Activity {
     private boolean drawerOpen;
     private ProgressBar progress;
     private Button back;
+    private Button forward;
     private Button youtube;
-    private Button expand;
+    private Button menu;
     private Button open;
     private Button restore;
-    private Button star;
+    private LinearLayout quickAccess;
     private HorizontalScrollView bookmarkBar;
     private LinearLayout bookmarkList;
     private SharedPreferences preferences;
@@ -117,16 +121,16 @@ public final class MainActivity extends Activity {
         addContent();
         address.setOnFocusChangeListener((view, editing) -> {
             youtube.setVisibility(editing ? View.GONE : View.VISIBLE);
-            star.setVisibility(editing ? View.GONE : View.VISIBLE);
+            menu.setVisibility(editing ? View.GONE : View.VISIBLE);
             if (editing) setDrawerOpen(false);
             updateBookmarkVisibility();
-            back.setContentDescription(editing ? "Отменить ввод" : "Назад");
             sizeToolbar(toolbar.getWidth());
             if (!editing) updateAddress(page.getUrl());
         });
         updateRail();
         getOnBackInvokedDispatcher().registerOnBackInvokedCallback(0, this::goBack);
         updateAddress(null);
+        page.loadUrl("about:blank");
     }
 
     private WebView createPage(Tab tab) {
@@ -156,6 +160,7 @@ public final class MainActivity extends Activity {
             @Override
             public void onPageFinished(WebView view, String url) {
                 updateRail();
+                if (tab == activeTab) updateHistoryButtons();
                 if (drawerOpen && tab == activeTab) {
                     view.post(() -> {
                         if (!drawerOpen || tab != activeTab || isFinishing()) return;
@@ -211,7 +216,7 @@ public final class MainActivity extends Activity {
     private void updateAddress(String url) {
         boolean blank = isStart(url);
         if (!address.hasFocus()) address.setText(blank ? "" : url);
-        updateStar(url);
+        updateHistoryButtons();
         if (startPage != null) {
             if (blank && startPage.getVisibility() != View.VISIBLE) {
                 startPage.setVisibility(View.VISIBLE);
@@ -220,6 +225,14 @@ public final class MainActivity extends Activity {
                 startPage.setVisibility(View.GONE);
             }
         }
+        updateBookmarkVisibility();
+    }
+
+    private void updateHistoryButtons() {
+        back.setEnabled(page.canGoBack());
+        forward.setEnabled(page.canGoForward());
+        back.setAlpha(back.isEnabled() ? 1f : .4f);
+        forward.setAlpha(forward.isEnabled() ? 1f : .4f);
     }
 
     private boolean isStart(String url) {
@@ -238,35 +251,40 @@ public final class MainActivity extends Activity {
         toolbar.setBackgroundColor(PANEL);
         toolbar.setGravity(Gravity.CENTER_VERTICAL);
         browser.addView(toolbar);
-        back = button("←", false);
+        back = button("‹", false);
         back.setContentDescription("Назад");
-        back.setOnClickListener(view -> goBack());
+        back.setOnClickListener(view -> followHistory(false));
         toolbar.addView(back);
+        forward = button("›", false);
+        forward.setContentDescription("Вперёд");
+        forward.setOnClickListener(view -> followHistory(true));
+        toolbar.addView(forward);
+        toolbar.addView(new View(this), new LinearLayout.LayoutParams(0, 0, 1));
 
         address = searchField("Поиск или адрес");
-        toolbar.addView(address, new LinearLayout.LayoutParams(0, -2, 1));
+        GradientDrawable capsule = rounded(CARD);
+        capsule.setCornerRadius(dp(24));
+        capsule.setStroke(dp(1), 0x35d3c3b9);
+        address.setBackground(capsule);
+        toolbar.addView(address);
 
         open = button("→", true);
         open.setContentDescription("Поиск или переход");
         open.setOnClickListener(view -> openAddress(address));
         toolbar.addView(open);
 
-        star = button("☆", false);
-        star.setOnClickListener(view -> toggleBookmark());
-        toolbar.addView(star);
-
-        expand = button("⛶", false);
-        expand.setContentDescription("Развернуть страницу");
-        expand.setOnClickListener(view -> setExpanded(true));
-        toolbar.addView(expand);
-
         youtube = button("", false);
-        youtube.setBackground(touchBackground(0xffffe8eb));
-        youtube.setTextColor(0xffb6203c);
+        youtube.setBackground(touchBackground(Color.TRANSPARENT));
+        youtube.setTextColor(0xffe59b8c);
         youtube.setText("▶");
         youtube.setContentDescription("Открыть YouTube");
         youtube.setOnClickListener(view -> openYouTube());
         toolbar.addView(youtube);
+
+        menu = button("⋯", false);
+        menu.setContentDescription("Действия браузера");
+        menu.setOnClickListener(view -> showBrowserMenu());
+        toolbar.addView(menu);
 
         restore = button("↙", false);
         restore.setContentDescription("Вернуть панель браузера");
@@ -281,6 +299,34 @@ public final class MainActivity extends Activity {
             if (right - left != oldRight - oldLeft) sizeToolbar(right - left);
         });
         browser.requestFocus();
+    }
+
+    private void followHistory(boolean forward) {
+        if (drawerOpen) setDrawerOpen(false);
+        hideKeyboard();
+        page.requestFocus();
+        if (forward) page.goForward();
+        else page.goBack();
+    }
+
+    private void showBrowserMenu() {
+        PopupMenu popup = new PopupMenu(this, menu);
+        popup.getMenu().add("Стартовая страница").setOnMenuItemClickListener(item -> {
+            page.loadUrl("about:blank");
+            return true;
+        });
+        String url = page.getUrl();
+        popup.getMenu().add(bookmarks.contains(url) ? "Удалить закладку" : "Добавить закладку")
+                .setEnabled(httpsUri(url) != null)
+                .setOnMenuItemClickListener(item -> {
+                    toggleBookmark();
+                    return true;
+                });
+        popup.getMenu().add("Развернуть страницу").setOnMenuItemClickListener(item -> {
+            setExpanded(true);
+            return true;
+        });
+        popup.show();
     }
 
     private void updateRail() {
@@ -309,7 +355,7 @@ public final class MainActivity extends Activity {
         rail = new LinearLayout(this);
         rail.setOrientation(LinearLayout.VERTICAL);
         rail.setPadding(dp(4), dp(6), dp(4), dp(6));
-        rail.setBackgroundColor(CARD);
+        rail.setBackgroundColor(0xff19242b);
         body.addView(rail, new LinearLayout.LayoutParams(dp(54), -1));
         drawerButton = button("▥", false);
         drawerButton.setContentDescription("Открыть панель вкладок");
@@ -342,7 +388,7 @@ public final class MainActivity extends Activity {
         drawerShade.setOnClickListener(view -> setDrawerOpen(false));
         viewport.addView(drawerShade, new FrameLayout.LayoutParams(-1, -1));
         sidebar = new ScrollView(this);
-        sidebar.setBackgroundColor(PANEL);
+        sidebar.setBackgroundColor(0xff222b30);
         sidebar.setVisibility(View.GONE);
         sidebar.setClickable(true);
         sidebarItems = new LinearLayout(this);
@@ -370,30 +416,50 @@ public final class MainActivity extends Activity {
 
     private View makeStartPage() {
         FrameLayout surface = new FrameLayout(this);
-        surface.setBackgroundColor(0xfffafbfc);
+        surface.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                new int[]{0xff212427, 0xff17282f}));
+        FrameLayout artwork = new FrameLayout(this);
+        ImageView car = new ImageView(this);
+        car.setImageResource(R.drawable.geely_graphite);
+        car.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        ColorMatrix studio = new ColorMatrix();
+        studio.setSaturation(.46f);
+        car.setColorFilter(new ColorMatrixColorFilter(studio));
+        artwork.addView(car, new FrameLayout.LayoutParams(-1, -1));
+        View fade = new View(this);
+        fade.setBackground(new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                new int[]{0xff1d272c, 0x001d272c, 0x00212d32, 0xff17282f}));
+        artwork.addView(fade, new FrameLayout.LayoutParams(-1, -1));
+        FrameLayout.LayoutParams artSpace = new FrameLayout.LayoutParams(0, -1, Gravity.END);
+        surface.addView(artwork, artSpace);
         LinearLayout center = new LinearLayout(this);
         center.setOrientation(LinearLayout.VERTICAL);
-        center.setGravity(Gravity.CENTER_HORIZONTAL);
-        center.setPadding(dp(16), 0, dp(16), 0);
-        surface.addView(center, new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER));
-
-        ImageView mark = new ImageView(this);
-        mark.setImageResource(R.mipmap.parked_web_icon);
-        mark.setContentDescription(null);
-        center.addView(mark, new LinearLayout.LayoutParams(dp(52), dp(52)));
+        FrameLayout.LayoutParams copySpace = new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER);
+        surface.addView(center, copySpace);
         TextView name = new TextView(this);
         name.setText("Parked Web");
         name.setTextColor(INK);
-        name.setTextSize(27);
+        name.setTextSize(32);
         name.setTypeface(android.graphics.Typeface.create("sans-serif-medium", 0));
         LinearLayout.LayoutParams nameSpace = new LinearLayout.LayoutParams(-2, -2);
         nameSpace.setMargins(0, dp(5), 0, dp(14));
         center.addView(name, nameSpace);
         surface.addOnLayoutChangeListener((view, left, top, right, bottom, oldLeft, oldTop,
                                              oldRight, oldBottom) -> {
-            int visibility = bottom - top >= dp(245) ? View.VISIBLE : View.GONE;
-            mark.setVisibility(visibility);
-            name.setVisibility(visibility);
+            boolean wide = right - left >= dp(700);
+            boolean tall = bottom - top >= dp(245);
+            name.setVisibility(tall ? View.VISIBLE : View.GONE);
+            quickAccess.setVisibility(tall ? View.VISIBLE : View.GONE);
+            artwork.setVisibility(wide && tall ? View.VISIBLE : View.GONE);
+            if (right - left != oldRight - oldLeft) {
+                artSpace.width = (right - left) * 55 / 100;
+                artwork.setLayoutParams(artSpace);
+                copySpace.width = Math.min(right - left - dp(32), dp(wide ? 450 : 420));
+                copySpace.gravity = wide ? Gravity.START | Gravity.CENTER_VERTICAL : Gravity.CENTER;
+                copySpace.setMarginStart(wide ? dp(54) : 0);
+                center.setLayoutParams(copySpace);
+                name.setTextSize(wide ? 58 : 32);
+            }
         });
 
         LinearLayout search = new LinearLayout(this);
@@ -401,12 +467,6 @@ public final class MainActivity extends Activity {
         search.setPadding(dp(4), dp(4), dp(4), dp(4));
         search.setBackground(rounded(CARD));
         center.addView(search, new LinearLayout.LayoutParams(-1, -2));
-        center.addOnLayoutChangeListener((view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
-            if (right - left != oldRight - oldLeft) {
-                search.setLayoutParams(new LinearLayout.LayoutParams(
-                        Math.max(0, Math.min(right - left - dp(32), dp(460))), -2));
-            }
-        });
         EditText query = searchField("Поиск в интернете");
         query.setBackgroundColor(Color.TRANSPARENT);
         query.setTextSize(18);
@@ -415,6 +475,11 @@ public final class MainActivity extends Activity {
         submit.setContentDescription("Найти");
         submit.setOnClickListener(view -> openAddress(query));
         search.addView(submit, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        quickAccess = new LinearLayout(this);
+        quickAccess.setOrientation(LinearLayout.VERTICAL);
+        quickAccess.setPadding(0, dp(16), 0, 0);
+        center.addView(quickAccess, new LinearLayout.LayoutParams(-1, -2));
+        updateQuickAccess();
         TextView version = new TextView(this);
         version.setText(BuildConfig.VERSION_NAME);
         version.setContentDescription("Версия " + BuildConfig.VERSION_NAME);
@@ -423,6 +488,32 @@ public final class MainActivity extends Activity {
         version.setPadding(0, dp(10), 0, 0);
         center.addView(version);
         return surface;
+    }
+
+    private void updateQuickAccess() {
+        if (quickAccess == null) return;
+        quickAccess.removeAllViews();
+        TextView title = new TextView(this);
+        title.setText("Быстрый доступ");
+        title.setTextColor(MUTED);
+        title.setPadding(0, 0, 0, dp(6));
+        quickAccess.addView(title);
+        LinearLayout row = new LinearLayout(this);
+        quickAccess.addView(row);
+        Set<String> links = new LinkedHashSet<>(bookmarks);
+        if (links.isEmpty()) links.add(HOME);
+        for (String url : links) {
+            if (row.getChildCount() == 3) break;
+            Button item = button(HOME.equals(url) ? "YouTube" : bookmarkLabel(url), false);
+            item.setTextSize(15);
+            item.setSingleLine();
+            item.setEllipsize(TextUtils.TruncateAt.END);
+            item.setPadding(dp(8), 0, dp(8), 0);
+            item.setOnClickListener(view -> page.loadUrl(url));
+            LinearLayout.LayoutParams slot = new LinearLayout.LayoutParams(0, dp(52), 1);
+            slot.setMarginEnd(dp(6));
+            row.addView(item, slot);
+        }
     }
 
     private EditText searchField(String hint) {
@@ -478,7 +569,6 @@ public final class MainActivity extends Activity {
 
     private void updateSidebar() {
         sidebarItems.removeAllViews();
-        sidebarButton("+ Новая вкладка", true).setOnClickListener(view -> newTab(null));
         for (Tab tab : tabs) {
             addTabCard(tab);
         }
@@ -553,7 +643,7 @@ public final class MainActivity extends Activity {
         createPage(tab);
         tabs.add(tab);
         selectTab(tab);
-        if (url != null) page.loadUrl(url);
+        page.loadUrl(url != null ? url : "about:blank");
     }
 
     private void openYouTube() {
@@ -587,6 +677,7 @@ public final class MainActivity extends Activity {
         tabs.remove(position);
         if (tab == activeTab) selectTab(tabs.get(Math.min(position, tabs.size() - 1)));
         tab.view.destroy();
+        if (isStart(page.getUrl()) && page.getUrl() == null) page.loadUrl("about:blank");
         updateRail();
         if (drawerOpen) updateSidebar();
     }
@@ -664,14 +755,6 @@ public final class MainActivity extends Activity {
         showBookmarks();
     }
 
-    private void updateStar(String url) {
-        boolean saved = bookmarks.contains(url);
-        star.setText(saved ? "★" : "☆");
-        star.setTextColor(saved ? ACCENT : INK);
-        star.setContentDescription(saved ? "Удалить закладку" : "Добавить закладку");
-        star.setEnabled(httpsUri(url) != null);
-    }
-
     private void toggleBookmark() {
         String url = page.getUrl();
         if (httpsUri(url) == null) return;
@@ -716,7 +799,7 @@ public final class MainActivity extends Activity {
             params.setMarginEnd(dp(8));
             bookmarkList.addView(item, params);
         }
-        updateStar(page.getUrl());
+        updateQuickAccess();
         updateBookmarkVisibility();
         if (drawerOpen) updateSidebar();
     }
@@ -736,7 +819,7 @@ public final class MainActivity extends Activity {
     }
 
     private void updateBookmarkVisibility() {
-        bookmarkBar.setVisibility(bookmarks.isEmpty() || expanded || address.hasFocus()
+        bookmarkBar.setVisibility(bookmarks.isEmpty() || isStart(page.getUrl()) || expanded || address.hasFocus()
                 || drawerOpen
                 ? View.GONE : View.VISIBLE);
     }
@@ -756,7 +839,7 @@ public final class MainActivity extends Activity {
         Button button = new Button(this);
         button.setAllCaps(false);
         button.setText(text);
-        button.setTextColor(primary ? Color.WHITE : INK);
+        button.setTextColor(primary ? 0xff211b17 : INK);
         button.setBackground(touchBackground(primary ? ACCENT : CARD));
         button.setPadding(0, 0, 0, 0);
         button.setTextSize(TypedValue.COMPLEX_UNIT_SP, 24);
@@ -764,27 +847,25 @@ public final class MainActivity extends Activity {
     }
 
     private RippleDrawable touchBackground(int color) {
-        return new RippleDrawable(ColorStateList.valueOf(0x3035495a),
+        return new RippleDrawable(ColorStateList.valueOf(0x40d8a47f),
                 rounded(color), rounded(Color.WHITE));
     }
 
     private void sizeToolbar(int width) {
-        boolean wide = width >= dp(900);
-        boolean compact = width < dp(660);
-        int height = dp(wide ? 60 : compact ? 50 : 54);
-        int gap = dp(compact ? 4 : 8);
-        toolbar.setPadding(gap, dp(6), gap, dp(6));
-        back.setLayoutParams(new LinearLayout.LayoutParams(height, height));
+        int size = dp(width >= dp(660) ? 52 : 46);
+        int gap = dp(4);
+        toolbar.setPadding(gap, dp(3), gap, dp(3));
         boolean editing = address.hasFocus();
-        open.setVisibility(editing || width >= dp(520) ? View.VISIBLE : View.GONE);
-        expand.setVisibility(!editing && width >= dp(420) ? View.VISIBLE : View.GONE);
-        for (Button button : new Button[]{star, expand, youtube, open}) {
-            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(height, height);
+        open.setVisibility(editing ? View.VISIBLE : View.GONE);
+        for (Button button : new Button[]{back, forward, youtube, menu, open}) {
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(size, size);
             params.setMarginStart(gap);
             button.setLayoutParams(params);
         }
-        address.setTextSize(wide ? 21 : 18);
-        LinearLayout.LayoutParams field = new LinearLayout.LayoutParams(0, dp(wide ? 50 : 46), 1);
+        int available = width - (editing ? 3 : 4) * (size + gap) - 3 * gap;
+        int fieldWidth = Math.max(0, Math.min(available, dp(editing ? 580 : 380)));
+        address.setTextSize(15);
+        LinearLayout.LayoutParams field = new LinearLayout.LayoutParams(fieldWidth, dp(36));
         field.setMarginStart(gap);
         address.setLayoutParams(field);
     }
